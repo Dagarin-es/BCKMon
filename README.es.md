@@ -2,6 +2,8 @@
 
 🇬🇧 [English](README.md) · 🇪🇸 Castellano
 
+*De la familia Centinela · por Dagarin*
+
 **Monitor de copias de seguridad.** Una PWA de solo lectura que te dice si tus copias se han hecho de verdad:
 lee los correos de aviso (IMAP), comprueba archivos en un disco de red (NFS) y te avisa por push, correo,
 Telegram, webhook o Microsoft Teams cuando una copia falla, falta o no ha llegado a tiempo.
