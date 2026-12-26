@@ -2,7 +2,7 @@
 
 🇬🇧 [English](README.md) · 🇪🇸 Castellano
 
-*De la familia Centinela · por Dagarin*
+<img src="https://raw.githubusercontent.com/Dagarin-es/PVEMon/main/docs/brand/centinela-32.png" width="20" height="20" alt="Centinela"> *Parte de Centinela · por Dagarin*
 
 **Monitor de copias de seguridad.** Una PWA de solo lectura que te dice si tus copias se han hecho de verdad:
 lee los correos de aviso (IMAP), comprueba archivos en un disco de red (NFS) y te avisa por push, correo,

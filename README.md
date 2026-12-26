@@ -2,7 +2,7 @@
 
 🇬🇧 English · 🇪🇸 [Castellano](README.es.md)
 
-*Part of the Centinela family · by Dagarin*
+<img src="https://raw.githubusercontent.com/Dagarin-es/PVEMon/main/docs/brand/centinela-32.png" width="20" height="20" alt="Centinela"> *Part of Centinela · by Dagarin*
 
 **Backup monitor.** A read-only PWA that tells you whether your backups really ran: it reads the notification
 emails (IMAP), checks files on a network disk (NFS) and warns you through push, email, Telegram, webhook or
