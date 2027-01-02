@@ -81,7 +81,17 @@ function kBand(list){if(!list.length)return null;const sh=list.slice(0,6);
 return h('div',{class:'kbanner',role:'alert',style:'cursor:pointer',title:T('Ir al primer problema'),onclick:e=>{if(!e.target.closest('a'))location.hash=list[0].h}},h('span',{class:'big'},'⛔'),h('div',{class:'kb-t'},h('b',{},list.length===1?T('Hay 1 problema'):T('Hay {0} problemas', list.length)),
 h('div',{class:'kb-l'},...sh.map(i=>h('a',{href:i.h},i.t)),list.length>6?h('a',{href:'#/alertas'},T('y {0} más…', list.length-6)):null)))}
 let KCS=null;
-async function kLoad(){const[{tree},ov,{active},cs]=await Promise.all([api('/tree'),api('/overview').catch(()=>({latest:{}})),api('/alerts').catch(()=>({active:[]})),EDITION==='pvemon'&&me&&me.role==='admin'?api('/crowdsec/brief').catch(()=>null):Promise.resolve(null)]);KCS=cs;return{tree,L:ov.latest||{},active}}
+/* Enlace desatendido (#/k/pvk_…): no hay sesión; todo llega de una sola ruta de solo lectura */
+let KLINK=null,KLDATA=null;
+async function kLinkFetch(){let r;try{r=await fetch('/api/kiosk-link/view',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Lang':LANG},body:JSON.stringify({token:KLINK})})}catch{throw new Error(T('Sin conexión con el servidor. Se reintenta solo.'))}
+const j=await r.json().catch(()=>({}));if(!r.ok){const x=new Error(r.status===403&&j.ip?T('Este enlace solo funciona desde la red local o la VPN (esta pantalla llega como {0}).', j.ip):r.status===401?T('Este enlace de kiosko ya no es válido. Crea otro en Kioscos.'):T('Sin conexión con el servidor. Se reintenta solo.'));x.fatal=r.status===401;throw x}
+/* Tras actualizar el servidor la pantalla se recarga sola (una vez) */
+if(j.v&&j.v!==VER){let done=null;try{done=sessionStorage.getItem('pvemon.klv');sessionStorage.setItem('pvemon.klv',j.v)}catch{done=j.v}if(done!==j.v)location.reload()}
+if(j.lang==='en'&&!langStored()){setLangLocal('en');location.reload()}
+if(j.palette&&window.PALS.includes(j.palette)&&j.palette!==window.PAL)setPalLocal(j.palette);
+return j}
+async function kLoad(){if(KLINK){const d=KLDATA||await kLinkFetch();KLDATA=null;KCS=d.cs;return{tree:d.tree,L:d.latest||{},active:d.active,steps:d.steps,group:d.group}}
+const[{tree},ov,{active},cs]=await Promise.all([api('/tree'),api('/overview').catch(()=>({latest:{}})),api('/alerts').catch(()=>({active:[]})),EDITION==='pvemon'&&me&&me.role==='admin'?api('/crowdsec/brief').catch(()=>null):Promise.resolve(null)]);KCS=cs;return{tree,L:ov.latest||{},active}}
 /* Transición entre paneles: el nuevo se dibuja debajo y el anterior (una copia) se va retirando a la vez.
  * pixels = el anterior se deshace en cuadros al azar; blur = el anterior se desenfoca mientras el nuevo se enfoca. */
 async function kFade(canvas,secs,kind,swap){const r=canvas.getBoundingClientRect(),W=r.width,H=r.height,ms=secs*1000;
@@ -95,42 +105,45 @@ const t0=performance.now(),step=t=>{const p=Math.min(1,(t-t0)/ms);if(p>=1)return
 for(let i=0;i<n;i++)if(rank[i]>=lim)d+=T('M{0} {1}h{2}v{3}h-{4}z', (i%cols)*cs, Math.floor(i/cols)*cs, cs, cs, cs);old.style.clipPath="path('"+d+"')";requestAnimationFrame(step)};requestAnimationFrame(step)})}
 finally{old.remove()}}
 /* ───── Vista del kiosko ───── */
-async function kioskView(id){document.body.classList.add('kiosk');
+async function kioskView(id,link){document.body.classList.add('kiosk');KLINK=link||null;KLDATA=null;
 let k=null,steps=null,playUrl='',pv=false,fx=2,fxk='pixels';const playOf=async gid=>{playUrl='/kiosk-groups/'+gid+'/play';const r=await api(playUrl);steps=r.steps;fx=r.group.fx==null?2:r.group.fx;fxk=r.group.fxKind||'pixels';k=steps.length?steps[0].kiosk:null;return r};
 let none='';
-if(id==='principal'){const r=await api('/kiosks');if(r.main&&r.main.kind==='group')await playOf(r.main.id);else if(r.main)k=r.kiosks.find(x=>x.id===r.main.id)||null;
+if(link){KLDATA=await kLinkFetch();steps=KLDATA.steps;fx=KLDATA.group.fx;fxk=KLDATA.group.fxKind;k=steps.length?steps[0].kiosk:null;if(!k){const x=new Error(T('Ese kiosko no tiene ningún panel todavía.'));throw x}}
+else if(id==='principal'){const r=await api('/kiosks');if(r.main&&r.main.kind==='group')await playOf(r.main.id);else if(r.main)k=r.kiosks.find(x=>x.id===r.main.id)||null;
 else{const d=await api('/kiosks/device/'+KDEV);if(d.group)await playOf(d.group.id);else k=d.kiosk;if(!k&&!steps)none=T('Aún no has elegido un kiosko principal. Pulsa «Hacer principal» en uno de tus kioscos o paneles.')}}
 else if(id&&id.startsWith('g/'))await playOf(id.slice(2));
 else if(id&&id.startsWith('p/'))k=(await api('/kiosks')).kiosks.find(x=>x.id===id.slice(2));
 else if(id){k=(await api('/kiosks')).kiosks.find(x=>x.id===id);pv=true}
 else{const d=await api('/kiosks/device/'+KDEV);if(d.group)await playOf(d.group.id);else k=d.kiosk}
-if(steps&&!steps.length){k=null;none=T('Ese kiosko no tiene ningún panel todavía.')}
+if(!link&&steps&&!steps.length){k=null;none=T('Ese kiosko no tiene ningún panel todavía.')}
 if(!k){document.body.classList.remove('kiosk');KFLASH=none||(id&&id!=='principal'?T('Ese panel ya no existe.'):T('Este dispositivo todavía no tiene un panel de kiosko. Elige uno de la lista o crea uno nuevo.'));location.hash='#/kioscos';return}
-kTheme(k.theme);const root=h('div',{class:'kv'}),canvas=h('div',{class:'kcanvas live'}),band=h('div',{class:'kband'});root.append(band,canvas);
+kTheme(k.theme);const root=h('div',{class:link?'kv klink':'kv'}),canvas=h('div',{class:'kcanvas live'}),band=h('div',{class:'kband'});root.append(band,canvas);
 const menu=h('div',{class:'kxm'},h('button',{onclick:()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch?.(()=>{});menu.classList.remove('open')}},T('Pantalla completa')),
-...(steps&&steps.length>1?[h('button',{onclick:()=>{menu.classList.remove('open');next()}},T('Siguiente panel')),h('button',{onclick:()=>{menu.classList.remove('open');next(-1)}},T('Panel anterior'))]:[]),h('button',{onclick:()=>location.hash='#/kioscos'},T('Mis kioscos y paneles')),h('button',{onclick:()=>{try{sessionStorage.setItem('pvemon.kexit','1')}catch{}location.hash='#/'}},T('Salir del kiosko')));
+...(steps&&steps.length>1?[h('button',{onclick:()=>{menu.classList.remove('open');next()}},T('Siguiente panel')),h('button',{onclick:()=>{menu.classList.remove('open');next(-1)}},T('Panel anterior'))]:[]),...(link?[]:[h('button',{onclick:()=>location.hash='#/kioscos'},T('Mis kioscos y paneles')),h('button',{onclick:()=>{try{sessionStorage.setItem('pvemon.kexit','1')}catch{}location.hash='#/'}},T('Salir del kiosko'))]));
 const kx=h('button',{class:'kx','aria-label':T('Opciones del kiosko'),title:T('Opciones'),onclick:e=>{e.stopPropagation();menu.classList.toggle('open')}},'⋯');
 root.addEventListener('click',()=>menu.classList.remove('open'));
-kioskOptions().then(o=>{if(o.length<2)return;const at=menu.querySelector('button:nth-last-child(2)');menu.insertBefore(h('div',{class:'mu',style:'padding:6px 10px 2px'},T('Cambiar de kiosko')),at);o.forEach(x=>menu.insertBefore(h('button',{onclick:()=>{menu.classList.remove('open');kioskGo(x.ref)}},(x.star?'★ ':'')+x.name),at))}).catch(()=>{});
+if(!link)kioskOptions().then(o=>{if(o.length<2)return;const at=menu.querySelector('button:nth-last-child(2)');menu.insertBefore(h('div',{class:'mu',style:'padding:6px 10px 2px'},T('Cambiar de kiosko')),at);o.forEach(x=>menu.insertBefore(h('button',{onclick:()=>{menu.classList.remove('open');kioskGo(x.ref)}},(x.star?'★ ':'')+x.name),at))}).catch(()=>{});
 let tx=null;root.addEventListener('touchstart',e=>{tx=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});root.addEventListener('touchend',e=>{if(!tx||!steps||steps.length<2)return;const t=e.changedTouches[0],dx=t.clientX-tx.x,dy=t.clientY-tx.y;tx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)next(dx<0?1:-1)},{passive:true});root.append(kx,menu);
 const dots=h('div',{class:'kdots','aria-hidden':'true'});if(steps&&steps.length>1)root.append(dots);let idx=0,rt=null;
 const paintDots=()=>dots.replaceChildren(...steps.map((_,i)=>h('i',{class:i===idx?'on':''})));
 const arm=()=>{clearTimeout(rt);if(!dead&&steps&&steps.length>1){paintDots();rt=setTimeout(next,steps[idx].secs*1000)}};
 let busy=false,dead=false;
-async function next(dir){dir=dir===-1?-1:1;if(busy||dead)return;busy=true;clearTimeout(rt);try{let ni=(idx+dir+steps.length)%steps.length;if(dir>0&&ni===0&&playUrl){try{const r=await api(playUrl);if(r.steps.length){steps=r.steps;fx=r.group.fx==null?2:r.group.fx;fxk=r.group.fxKind||'pixels'}}catch{}}
+async function next(dir){dir=dir===-1?-1:1;if(busy||dead)return;busy=true;clearTimeout(rt);try{let ni=(idx+dir+steps.length)%steps.length;if(dir>0&&ni===0&&playUrl&&!link){try{const r=await api(playUrl);if(r.steps.length){steps=r.steps;fx=r.group.fx==null?2:r.group.fx;fxk=r.group.fxKind||'pixels'}}catch{}}
 ni%=steps.length;const f=Math.min(fx,steps[idx].secs*.8),sw=async()=>{if(dead)return;idx=ni;k=steps[idx].kiosk;kTheme(k.theme);await draw()};
 if(f>0&&fxk!=='none'&&!document.hidden)await kFade(canvas,f,fxk,sw);else await sw()}catch{}busy=false;arm()}
 if(pv){let from=null;try{from=sessionStorage.getItem('pvemon.kprev')}catch{}root.append(h('button',{class:'kprev p',onclick:()=>{try{sessionStorage.removeItem('pvemon.kprev')}catch{}location.hash=from===id?'#/kiosko/editar/'+id:'#/kioscos'}},T('✕ Salir de la vista previa')))}$.replaceChildren(root);
 const fit=()=>{const bh=band.offsetHeight,W=innerWidth,H=innerHeight-bh;canvas.style.width=W+'px';canvas.style.height=H+'px'};
 let wl=null;const lock=async()=>{try{if('wakeLock'in navigator&&!document.hidden)wl=await navigator.wakeLock.request('screen')}catch{}};lock();
 const vis=()=>{if(!document.hidden)lock()};document.addEventListener('visibilitychange',vis);
-const draw=async()=>{try{const{tree,L,active}=await kLoad(),els=new Map(kFlat(tree).map(x=>[x.n.id,x.n]));
+let gone=false;const draw=async()=>{if(gone)return;try{const{tree,L,active,steps:fresh,group}=await kLoad();
+/* En un enlace los cambios del panel llegan con cada lectura */
+if(link&&fresh.length){steps=fresh;fx=group.fx;fxk=group.fxKind;idx=idx%steps.length;k=steps[idx].kiosk;kTheme(k.theme);if(steps.length>1&&!rt)arm()}const els=new Map(kFlat(tree).map(x=>[x.n.id,x.n]));
 band.replaceChildren(...[kBand(kIssues(tree,active))].filter(Boolean));fit();
-canvas.replaceChildren(...k.layout.map(t=>kTile(t,els.get(t.elementId),L,true,tree)));if(!k.layout.length)canvas.append(h('div',{class:'kempty'},T('Este panel está vacío. Añade elementos desde Mis paneles → Editar.')))}catch(x){if(x)canvas.replaceChildren(h('div',{class:'kempty err'},String(x.message||x)))}};
+canvas.replaceChildren(...k.layout.map(t=>kTile(t,els.get(t.elementId),L,!link,tree)));if(!k.layout.length)canvas.append(h('div',{class:'kempty'},T('Este panel está vacío. Añade elementos desde Mis paneles → Editar.')))}catch(x){if(x){if(x.fatal){gone=true;dead=true;clearTimeout(rt);band.replaceChildren()}canvas.replaceChildren(h('div',{class:'kempty err'},String(x.message||x)))}}};
 addEventListener('resize',fit);kClean=()=>{dead=true;clearTimeout(rt);document.querySelectorAll('.kold').forEach(x=>x.remove());THEME.apply();document.removeEventListener('visibilitychange',vis);removeEventListener('resize',fit);try{wl&&wl.release()}catch{}};await draw();arm();timer=setInterval(draw,10000)}
 /* ───── Carpeta de paneles ───── */
 async function kioskPanels(){document.body.classList.remove('kiosk');
-const[{kiosks,main},dev,{groups}]=await Promise.all([api('/kiosks'),api('/kiosks/device/'+KDEV),api('/kiosk-groups')]);const mine=dev.kiosk,mineG=dev.group,msg=h('div',{class:'mu',role:'status'},KFLASH);KFLASH='';
+const[{kiosks,main},dev,{groups},{links}]=await Promise.all([api('/kiosks'),api('/kiosks/device/'+KDEV),api('/kiosk-groups'),api('/kiosk-links').catch(()=>({links:null}))]);const mine=dev.kiosk,mineG=dev.group,msg=h('div',{class:'mu',role:'status'},KFLASH);KFLASH='';
 const reload=()=>route();
 const go=async(f,ok)=>{msg.className='mu';msg.textContent='…';try{await f();if(ok)ok()}catch(x){if(x){msg.className='err';msg.textContent=x.message}}};
 const devLabel=h('input',{value:((mine||mineG)&&((mine||mineG).devices.find(d=>d.deviceId===KDEV)||{}).label)||kDevName(),maxlength:'60','aria-label':T('Nombre de este dispositivo'),autocomplete:'off'});
@@ -142,6 +155,10 @@ h('label',{class:'f ck'},auto,h('span',{},T('Abrir el kiosko directamente al ent
 h('div',{class:'chips'},mine||mineG?h('button',{class:'p',onclick:()=>location.hash='#/kiosko'},T('Abrir kiosko')):null,mine||mineG?h('button',{onclick:()=>go(()=>api('/kiosks/device/'+KDEV,{method:'DELETE'}),reload)},T('Quitar la asignación')):null));
 const isMain=(kind,id)=>main&&main.kind===kind&&main.id===id;
 const mainBtn=(kind,id)=>isMain(kind,id)?h('button',{class:'on',title:T('Es el que abre el botón «Kiosko»'),onclick:()=>go(()=>api('/kiosks-main',{method:'PUT',body:{kind:'none'}}),reload)},T('★ Principal')):h('button',{title:T('Lo abrirá el botón «Kiosko» de arriba, en pantalla completa'),onclick:()=>go(()=>api('/kiosks-main',{method:'PUT',body:{kind:kind,id:id}}),reload)},T('Hacer principal'));
+const linkBtn=(kind,id,name)=>links?h('button',{title:T('Para una pantalla que no pida usuario ni contraseña'),onclick:()=>kLinkNew(kind,id,name,reload)},T('Enlace desatendido')):null;
+const linkCard=links&&links.length?h('div',{class:'card'},h('b',{class:'bigt'},T('Enlaces desatendidos')),h('div',{class:'mu'},T('Quien tenga el enlace ve ese kiosko sin contraseña, solo desde la red local o la VPN. Anúlalo si la pantalla ya no se usa.')),
+...links.map(l=>h('div',{class:'row kp'},KI('node'),h('div',{class:'grow'},h('span',{class:'kn'},l.name),h('div',{class:'mu'},(l.kind==='group'?T('kiosko'):T('panel'))+' · '+T('creado: {0}', BD(l.createdAt))+' · '+(l.lastUsedAt?T('último uso: {0} desde {1}', BD(l.lastUsedAt), l.lastIp):T('sin usar todavía'))+(l.security?' · '+T('con Seguridad'):''))),
+h('div',{class:'chips'},h('button',{class:'danger',onclick:()=>{if(confirm(T('¿Anular el enlace de «{0}»? La pantalla que lo use dejará de funcionar.', l.name)))go(()=>api('/kiosk-links/'+l.id,{method:'DELETE'}),reload)}},T('Anular')))))):null;
 const rowOf=k=>{const name=h('span',{class:'kn'},k.name),here1=k.devices.some(d=>d.deviceId===KDEV),others=k.devices.filter(d=>d.deviceId!==KDEV);
 const info=h('div',{class:'mu'},k.layout.length+(k.layout.length===1?T(' elemento'):T(' elementos'))+' · '+(k.aspect>=1?T('apaisado'):T('vertical'))+' '+k.aspect.toFixed(2),here1?T(' · en uso en este dispositivo'):'',main&&main.kind==='panel'&&main.id===k.id?T(' · ★ principal'):'',others.length?T(' · asignado a: {0}', others.map(d=>d.label||T('otro dispositivo')).join(', ')):'');
 const head=h('div',{class:'grow'},name,info);
@@ -150,14 +167,14 @@ head.replaceChildren(h('div',{class:'chips'},i,h('button',{class:'p',onclick:ok}
 return h('div',{class:T('row kp')+(here1?T(' cur'):'')},KI('node'),head,h('div',{class:'chips'},
 h('button',{onclick:()=>location.hash='#/kiosko/'+k.id},'Ver'),h('button',{onclick:()=>location.hash='#/kiosko/editar/'+k.id},T('Editar')),
 here1?null:h('button',{class:'p',onclick:()=>go(()=>api('/kiosks/'+k.id+'/device',{method:'PUT',body:{deviceId:KDEV,label:devLabel.value.trim()||kDevName()}}),reload)},T('Usar aquí')),
-h('button',{onclick:ren},T('Renombrar')),mainBtn('panel',k.id),
+h('button',{onclick:ren},T('Renombrar')),mainBtn('panel',k.id),linkBtn('panel',k.id,k.name),
 h('button',{onclick:()=>go(async()=>{const c=await api('/kiosks',{method:'POST',body:{name:k.name+T(' (copia)'),aspect:k.aspect}});await api('/kiosks/'+c.id,{method:'PUT',body:{layout:k.layout}})},reload)},T('Duplicar')),
 h('button',{class:'danger',onclick:()=>{if(confirm(T('¿Eliminar el panel «{0}»?', k.name)))go(()=>api('/kiosks/'+k.id,{method:'DELETE'}),reload)}},T('Eliminar'))))};
 const grow_=g=>{const secs=g.items.reduce((a,i)=>a+i.secs,0),here1=g.devices.some(d=>d.deviceId===KDEV);
 return h('div',{class:T('row kp')+(here1?T(' cur'):'')},KI('node'),h('div',{class:'grow'},h('span',{class:'kn'},g.name),h('div',{class:'mu'},g.items.length+(g.items.length===1?T(' panel'):T(' paneles'))+(g.items.length?T(' · vuelta completa de {0} s', secs):'')+(here1?T(' · en uso en este dispositivo'):'')+(isMain('group',g.id)?T(' · ★ principal'):''))),
 h('div',{class:'chips'},h('button',{onclick:()=>location.hash='#/kiosko/g/'+g.id},'Ver'),h('button',{onclick:()=>kGroupEdit(g,kiosks,reload)},T('Editar')),
 here1?null:h('button',{class:'p',onclick:()=>go(()=>api('/kiosk-groups/'+g.id+'/device',{method:'PUT',body:{deviceId:KDEV,label:devLabel.value.trim()||kDevName()}}),reload)},T('Usar aquí')),
-mainBtn('group',g.id),h('button',{class:'danger',onclick:()=>{if(confirm(T('¿Eliminar el kiosko «{0}»? Los paneles no se borran.', g.name)))go(()=>api('/kiosk-groups/'+g.id,{method:'DELETE'}),reload)}},T('Eliminar'))))};
+mainBtn('group',g.id),linkBtn('group',g.id,g.name),h('button',{class:'danger',onclick:()=>{if(confirm(T('¿Eliminar el kiosko «{0}»? Los paneles no se borran.', g.name)))go(()=>api('/kiosk-groups/'+g.id,{method:'DELETE'}),reload)}},T('Eliminar'))))};
 const gn=h('input',{placeholder:T('Nombre del kiosko (ej. Salón)'),maxlength:'60','aria-label':T('Nombre del nuevo kiosko'),autocomplete:'off'});
 const gcreate=()=>{const v=gn.value.trim();if(!v){msg.className='err';msg.textContent=T('Ponle un nombre al kiosko.');return}go(async()=>{const c=await api('/kiosk-groups',{method:'POST',body:{name:v}});const g={...c,items:[]};kGroupEdit(g,kiosks,reload)})};
 gn.addEventListener('keydown',e=>{if(e.key==='Enter')gcreate()});
@@ -167,7 +184,18 @@ nn.addEventListener('keydown',e=>{if(e.key==='Enter')create()});
 shell(T('Kioscos'),true,h('div',{class:'mu',style:'max-width:62ch;margin:-4px 0 12px'},T('Un panel es una pantalla diseñada con las fichas que elijas; un kiosko es lo que se muestra en pantalla completa, sin menús: uno o varios paneles. Puedes tener varios kioscos y PVEMon recuerda cuál abre cada dispositivo.')),
 here,h('div',{class:'card'},h('b',{class:'bigt'},T('Mis paneles (las pantallas que se diseñan)')),...(kiosks.length?kiosks.map(rowOf):[h('div',{class:'mu'},T('Aún no tienes ningún panel.'))]),
 h('div',{class:'chips kn-new'},nn,h('button',{class:'p',onclick:create},T('Crear panel')))),
-h('div',{class:'card'},h('b',{class:'bigt'},T('Mis kioscos')),h('div',{class:'mu'},T('Un kiosko reúne los paneles que quieras (un panel puede estar en varios kioscos). Si tiene más de uno, va pasando de uno a otro solo, en el orden y con el tiempo que elijas. Al pulsar «Kiosko» arriba podrás elegir cuál abrir.')),...(groups.length?groups.map(grow_):[]),h('div',{class:'chips kn-new'},gn,h('button',{class:'p',onclick:gcreate},T('Crear kiosko')))),msg)}
+h('div',{class:'card'},h('b',{class:'bigt'},T('Mis kioscos')),h('div',{class:'mu'},T('Un kiosko reúne los paneles que quieras (un panel puede estar en varios kioscos). Si tiene más de uno, va pasando de uno a otro solo, en el orden y con el tiempo que elijas. Al pulsar «Kiosko» arriba podrás elegir cuál abrir.')),...(groups.length?groups.map(grow_):[]),h('div',{class:'chips kn-new'},gn,h('button',{class:'p',onclick:gcreate},T('Crear kiosko')))),...(linkCard?[linkCard]:[]),msg)}
+/* Crear un enlace desatendido: el código solo se enseña esta vez */
+function kLinkNew(kind,id,name,done){const bk=h('div',{class:'modalbk',role:'dialog','aria-modal':'true','aria-label':T('Enlace desatendido')});let made=false;
+const close=()=>{bk.remove();if(made)done()},err=h('div',{class:'err',role:'alert'}),box=h('div',{class:'modal kpm'});
+const sec=!BCK&&me.role==='admin'?h('input',{type:'checkbox'}):null;
+const create=async()=>{err.textContent='';try{const r=await api('/kiosk-links',{method:'POST',body:{kind,id,security:!!(sec&&sec.checked),origin:location.origin}});made=true;
+const url=h('input',{value:r.link,readonly:'','aria-label':T('Enlace'),onclick:e=>e.target.select()}),ok=h('span',{class:'mu',role:'status'}),qr=h('div',{style:'width:200px;max-width:100%;margin:0 auto;background:#fff;border-radius:8px'});qr.innerHTML=r.svg;
+box.replaceChildren(h('b',{},T('Enlace desatendido')),h('div',{class:'mu'},T('Ábrelo en la pantalla y ponlo como página de inicio. No se volverá a mostrar.')),url,qr,
+h('div',{class:'chips'},h('button',{class:'p',onclick:async()=>{url.select();try{await navigator.clipboard.writeText(r.link)}catch{document.execCommand('copy')}ok.textContent=T('Copiado')}},T('Copiar')),h('button',{onclick:close},T('Cerrar'))),ok)}catch(x){if(x)err.textContent=x.message}};
+box.append(h('b',{},T('Enlace desatendido')),h('div',{class:'mu'},T('Quien abra este enlace verá «{0}» sin usuario ni contraseña. Es de solo lectura, solo funciona desde la red local o la VPN y dura hasta que lo anules.', name)),
+...(sec?[h('label',{class:'f ck'},sec,h('span',{},T('Permitir la ficha «Seguridad · CrowdSec» (sin direcciones IP)')))]:[]),err,h('div',{class:'chips'},h('button',{class:'p',onclick:create},T('Crear enlace')),h('button',{onclick:close},T('Cancelar'))));
+bk.append(box);bk.addEventListener('click',e=>{if(e.target===bk)close()});document.body.append(bk)}
 /* Editor de un grupo rotativo: orden y segundos de cada panel */
 function kGroupEdit(g,kiosks,done){const bk=h('div',{class:'modalbk',role:'dialog','aria-modal':'true','aria-label':T('Kiosko')}),close=()=>bk.remove();
 let items=g.items.filter(i=>kiosks.some(k=>k.id===i.kioskId)).map(i=>({...i}));

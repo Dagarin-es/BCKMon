@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { allowedElementIds } from '../auth/access.js';
+import { deleteLinksTo } from '../api/kioskLinks.js';
 import { requireAuth } from '../auth/guard.js';
 import { db, schema } from '../db/index.js';
 import { EDITION } from '../edition.js';
@@ -26,7 +27,7 @@ const items = z.array(z.object({ kioskId: z.string().min(1).max(80), secs: z.num
 const deviceId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
 type Row = typeof kiosks.$inferSelect;
-const shape = (k: Row, userId: string) => ({
+export const kioskShape = (k: Row, userId: string) => ({
   id: k.id, name: k.name, aspect: k.aspect, theme: k.theme, layout: k.layout as z.infer<typeof layoutS>, updatedAt: k.updatedAt,
   devices: db.select().from(kioskDevices).where(eq(kioskDevices.kioskId, k.id)).all()
     .filter((d) => d.userId === userId).map((d) => ({ deviceId: d.deviceId, label: d.label, lastSeenAt: d.lastSeenAt })),
@@ -60,7 +61,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/kiosks', { preHandler: requireAuth }, async (req) => ({
-    kiosks: db.select().from(kiosks).where(eq(kiosks.userId, req.user!.id)).all().sort((a, b) => a.createdAt - b.createdAt).map((k) => shape(k, req.user!.id)),
+    kiosks: db.select().from(kiosks).where(eq(kiosks.userId, req.user!.id)).all().sort((a, b) => a.createdAt - b.createdAt).map((k) => kioskShape(k, req.user!.id)),
     main: mainOf(req.user!.id),
   }));
 
@@ -81,7 +82,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
   /** Lo que reproduce un grupo: sus paneles en orden con el tiempo de cada uno. */
   const play = (g: typeof kioskGroups.$inferSelect, userId: string) => {
     const all = new Map(db.select().from(kiosks).where(eq(kiosks.userId, userId)).all().map((k) => [k.id, k]));
-    const steps = (g.items as z.infer<typeof items>).filter((i) => all.has(i.kioskId)).map((i) => ({ secs: i.secs, kiosk: shape(all.get(i.kioskId)!, userId) }));
+    const steps = (g.items as z.infer<typeof items>).filter((i) => all.has(i.kioskId)).map((i) => ({ secs: i.secs, kiosk: kioskShape(all.get(i.kioskId)!, userId) }));
     return { group: gShape(g, userId), steps };
   };
 
@@ -114,6 +115,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
     if (!g) return reply.code(404).send({ error: 'Grupo no encontrado' });
     db.delete(kioskMain).where(and(eq(kioskMain.userId, req.user!.id), eq(kioskMain.kind, 'group'), eq(kioskMain.refId, g.id))).run();
     db.delete(kioskGroups).where(eq(kioskGroups.id, g.id)).run();
+    deleteLinksTo('group', g.id);
     return { ok: true };
   });
 
@@ -140,7 +142,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
     if (!b.success) return reply.code(400).send({ error: 'Datos no válidos' });
     if (db.select().from(kiosks).where(eq(kiosks.userId, req.user!.id)).all().length >= 30) return reply.code(400).send({ error: 'Hay demasiados paneles' });
     const k = db.insert(kiosks).values({ userId: req.user!.id, name: b.data.name, aspect: b.data.aspect ?? 1.78, layout: [] }).returning().get();
-    return shape(k, req.user!.id);
+    return kioskShape(k, req.user!.id);
   });
 
   app.put<{ Params: { id: string } }>('/kiosks/:id', { preHandler: requireAuth }, async (req, reply) => {
@@ -153,7 +155,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
       ...(b.data.name ? { name: b.data.name } : {}), ...(b.data.aspect ? { aspect: b.data.aspect } : {}),
       ...(b.data.layout ? { layout: b.data.layout } : {}), ...(b.data.theme ? { theme: b.data.theme } : {}), updatedAt: Math.floor(Date.now() / 1000),
     }).where(eq(kiosks.id, k.id)).returning().get();
-    return shape(up, req.user!.id);
+    return kioskShape(up, req.user!.id);
   });
 
   app.delete<{ Params: { id: string } }>('/kiosks/:id', { preHandler: requireAuth }, async (req, reply) => {
@@ -161,6 +163,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
     if (!k) return reply.code(404).send({ error: 'Panel no encontrado' });
     db.delete(kioskMain).where(and(eq(kioskMain.userId, req.user!.id), eq(kioskMain.kind, 'panel'), eq(kioskMain.refId, k.id))).run();
     db.delete(kiosks).where(eq(kiosks.id, k.id)).run();
+    deleteLinksTo('panel', k.id);
     return { ok: true };
   });
 
@@ -179,7 +182,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
     }
     const k = a ? own(req.user!.id, a.kioskId) : undefined;
     if (a && k) db.update(kioskDevices).set({ lastSeenAt: Math.floor(Date.now() / 1000) }).where(and(eq(kioskDevices.userId, a.userId), eq(kioskDevices.deviceId, a.deviceId))).run();
-    return { kiosk: k ? shape(k, req.user!.id) : null };
+    return { kiosk: k ? kioskShape(k, req.user!.id) : null };
   });
 
   /** Asigna este dispositivo a un panel (si ya tenía otro, lo cambia). */
@@ -191,7 +194,7 @@ export const kioskRoutes: FastifyPluginAsync = async (app) => {
     db.delete(kioskDevices).where(and(eq(kioskDevices.userId, req.user!.id), eq(kioskDevices.deviceId, b.data.deviceId))).run();
     db.delete(kioskDeviceGroups).where(and(eq(kioskDeviceGroups.userId, req.user!.id), eq(kioskDeviceGroups.deviceId, b.data.deviceId))).run();
     db.insert(kioskDevices).values({ userId: req.user!.id, deviceId: b.data.deviceId, kioskId: k.id, label: b.data.label ?? null }).run();
-    return shape(k, req.user!.id);
+    return kioskShape(k, req.user!.id);
   });
 
   app.delete<{ Params: { deviceId: string } }>('/kiosks/device/:deviceId', { preHandler: requireAuth }, async (req, reply) => {

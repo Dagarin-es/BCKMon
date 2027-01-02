@@ -1,5 +1,5 @@
 {
-  "La ficha de Seguridad solo la puede poner un administrador en PVEMon": "Only an administrator in PVEMon can add the Security tile",
+ "La ficha de Seguridad solo la puede poner un administrador en PVEMon": "Only an administrator in PVEMon can add the Security tile",
  "{0} min": "{0} min",
  "Copia de seguridad con problema": "Backup with a problem",
  "Sin conexión con el nodo": "No connection to the node",
@@ -410,5 +410,9 @@
  "Esto solo se puede hacer entrando con tu contraseña": "This can only be done by signing in with your password",
  "Máximo 10 dispositivos por usuario": "A maximum of 10 devices per user",
  "No existe ese dispositivo": "That device does not exist",
- "Dispositivo no autorizado": "Device not authorized"
+ "Dispositivo no autorizado": "Device not authorized",
+ "Aviso de seguridad activo": "Active security alert",
+ "Máximo 20 enlaces por usuario": "Maximum 20 links per user",
+ "Este enlace solo funciona desde la red local o la VPN": "This link only works from the local network or the VPN",
+ "Este enlace de kiosko ya no es válido": "This kiosk link is no longer valid"
 }

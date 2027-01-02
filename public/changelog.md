@@ -1,6 +1,11 @@
 # ChangeLog de PVEMon
 Historial reconstruido desde la primera versión numerada. Lo más reciente, primero.
 
+## 3.8.0 · 02/01/2027
+- **Kioscos sin usuario ni contraseña.** Nuevo botón «Enlace desatendido» en cada panel y kiosko: abres el enlace (o su QR) en la pantalla y no vuelve a pedir nada. Es de solo lectura, solo funciona desde la red local o la VPN y dura hasta que lo anules.
+- **Más seguro detrás del proxy:** la dirección del visitante ya no se puede falsear desde fuera. Si tu proxy está fuera de la red privada, indícalo con `TRUST_PROXY`.
+- El logotipo de DagaLab abre dagalab.es.
+
 ## 3.7.1 · 27/12/2026
 - **Atalaya 1.1.1: el botón ↻ del widget ya no abre ninguna ventana.** Mientras actualiza gira un círculo en el propio widget.
 - **Sin VPN:** sale solo la tarjeta de «desconectado», sin oscurecer la pantalla. Enseña la hora de los últimos datos, en rojo solo si tienen más de una hora.

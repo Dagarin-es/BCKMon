@@ -21,6 +21,8 @@ import { avatarRoutes } from './routes/avatar.js';
 import { mailRoutes } from './routes/mail.js';
 import { overviewRoutes } from './routes/overview.js';
 import { kioskRoutes } from './routes/kiosks.js';
+import { kioskLinkRoutes } from './routes/kioskLinks.js';
+import { trustedProxies } from './auth/network.js';
 import { widgetRoutes } from './routes/widget.js';
 import { diskRoutes } from './routes/disks.js';
 import { authLogRoutes } from './routes/authlog.js';
@@ -60,7 +62,8 @@ declare module 'fastify' {
 assertSecretKey(); // falla pronto y con un mensaje claro si falta SECRET_KEY
 runMigrations();
 
-const app = Fastify({ logger: true, trustProxy: true }); // detrás de Nginx Proxy Manager
+// Solo se cree la IP que anuncia un proxy de la red privada (Nginx Proxy Manager); desde fuera no se puede falsear
+const app = Fastify({ logger: true, trustProxy: trustedProxies(process.env.TRUST_PROXY) });
 app.decorateRequest('user', null);
 app.decorateRequest('sessionId', null);
 
@@ -148,6 +151,7 @@ await app.register(mailRoutes, { prefix: '/api' });
 await app.register(filecheckRoutes, { prefix: '/api' });
 await app.register(overviewRoutes, { prefix: '/api' });
 await app.register(kioskRoutes, { prefix: '/api' });
+await app.register(kioskLinkRoutes, { prefix: '/api' });
 await app.register(widgetRoutes, { prefix: '/api' });
 if (EDITION === 'pvemon') await app.register(diskRoutes, { prefix: '/api' });
 if (EDITION === 'pvemon') await app.register(authLogRoutes, { prefix: '/api' });

@@ -1,6 +1,11 @@
 # PVEMon ChangeLog
 History rebuilt from the first numbered version. Most recent first.
 
+## 3.8.0 · 02/01/2027
+- **Kiosks without username or password.** New “Unattended link” button on every panel and kiosk: open the link (or its QR) on the screen and it never asks again. Read-only, local network or VPN only, valid until you revoke it.
+- **Safer behind the proxy:** visitors can no longer fake their address from outside. If your proxy is outside the private network, set `TRUST_PROXY`.
+- The DagaLab logo now opens dagalab.es.
+
 ## 3.7.1 · 27/12/2026
 - **Atalaya 1.1.1: the widget ↻ button no longer opens a window.** A circle spins on the widget itself while it refreshes.
 - **Without VPN:** only the "disconnected" card shows, without dimming the screen. It gives the time of the last data, in red only if older than one hour.

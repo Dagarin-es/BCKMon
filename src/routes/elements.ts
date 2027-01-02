@@ -10,64 +10,65 @@ import { getGuestNet } from '../proxmox/guestnet.js';
 
 const { elements, servers, users, elementAccess, notificationPrefs, backupStatus } = schema;
 
-interface TreeNode {
+export interface TreeNode {
   id: string; kind: string; name: string; originalName: string; alias: string | null; status: string; monitored: boolean; isNew: boolean;
   missing: boolean; serverId: string; maintenanceUntil?: number; backup?: unknown; origin: 'manual' | 'auto' | 'mail'; accessible: boolean; info?: unknown; server?: unknown; children: TreeNode[];
 }
 
+/** Árbol servidor → nodo → VM/LXC (→ Docker). El Monitor solo ve lo monitorizado y permitido. */
+export function buildTree(user: { id: string; role: string }): TreeNode[] {
+  const allowed = allowedElementIds(user);
+  const all = db.select().from(elements).all();
+  const conn = new Map(db.select().from(servers).all().map((s) => [s.id, s]));
+  const bk = new Map(db.select().from(backupStatus).all().map((b) => [b.elementId, b]));
+  const visible = (e: (typeof all)[number]) => allowed === null || (allowed.has(e.id) && e.monitored && !e.missing);
+
+  const byId = new Map(all.map((e) => [e.id, e]));
+  const show = new Set<string>(); // visibles + sus ancestros (para poder navegar)
+  for (const e of all.filter(visible)) {
+    for (let cur: (typeof all)[number] | undefined = e; cur && !show.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) show.add(cur.id);
+  }
+
+  const maint = activeMaintenance();
+  const hostOf = (u?: string) => { try { return u ? new URL(u).hostname : ''; } catch { return ''; } };
+  const nodeCount = new Map<string, number>();
+  for (const e of all) if (e.kind === 'node') nodeCount.set(e.serverId, (nodeCount.get(e.serverId) ?? 0) + 1);
+  /** Añade a la ficha la IP (y el estado del agente en las VM). Solo lectura: son datos ya recogidos de Proxmox. */
+  const withNet = (e: (typeof all)[number]) => {
+    if (e.kind === 'vm' || e.kind === 'lxc') {
+      const n = getGuestNet(e.id);
+      return n ? { ...(e.info ?? {}), ip: n.ip, ips: n.ips, agent: e.kind === 'vm' ? n.agent : undefined } : e.info;
+    }
+    if (e.kind === 'node' && nodeCount.get(e.serverId) === 1) {
+      const host = hostOf(conn.get(e.serverId)?.baseUrl);
+      return host ? { ...(e.info ?? {}), ip: host } : e.info;
+    }
+    return e.info;
+  };
+  const nodes = new Map<string, TreeNode>();
+  for (const e of all.filter((x) => show.has(x.id))) {
+    const ok = visible(e);
+    const s = e.kind === 'server' ? conn.get(e.serverId) : undefined;
+    nodes.set(e.id, {
+      id: e.id, serverId: e.serverId, kind: e.kind, name: e.alias ?? e.name, originalName: e.name, alias: e.alias, origin: e.kind === 'server' ? (conn.get(e.serverId)?.kind === 'mail' ? 'mail' : conn.get(e.serverId)?.source ?? 'auto') : 'auto', status: e.status, monitored: e.monitored, isNew: e.isNew, missing: e.missing,
+      maintenanceUntil: ok ? maint[e.id] : undefined, accessible: ok, info: ok ? withNet(e) : undefined,
+      backup: ok && bk.has(e.id) ? (({ state, lastOkAt, lastOkSize, lastOkStorage, lastAttemptAt, lastAttemptOk, message, checkedAt, maxHoursOverride }) =>
+        ({ state, lastOkAt, lastOkSize, lastOkStorage, lastAttemptAt, lastAttemptOk, message, checkedAt, maxHours: maxHoursOverride ?? conn.get(e.serverId)?.backupMaxHours, ownLimit: maxHoursOverride != null }))(bk.get(e.id)!) : undefined,
+      server: s && ok ? { source: s.source, status: s.status, lastSeenAt: s.lastSeenAt, lastError: s.lastError, pveVersion: s.pveVersion } : undefined,
+      children: [],
+    });
+  }
+  const roots: TreeNode[] = [];
+  for (const e of all.filter((x) => show.has(x.id))) {
+    const n = nodes.get(e.id)!;
+    const parent = e.parentId ? nodes.get(e.parentId) : undefined;
+    (parent ? parent.children : roots).push(n);
+  }
+  return roots;
+}
+
 export const elementRoutes: FastifyPluginAsync = async (app) => {
-  /** Árbol servidor → nodo → VM/LXC (→ Docker). El Monitor solo ve lo monitorizado y permitido. */
-  app.get('/tree', { preHandler: requireAuth }, async (req) => {
-    const user = req.user!;
-    const allowed = allowedElementIds(user);
-    const all = db.select().from(elements).all();
-    const conn = new Map(db.select().from(servers).all().map((s) => [s.id, s]));
-    const bk = new Map(db.select().from(backupStatus).all().map((b) => [b.elementId, b]));
-    const visible = (e: (typeof all)[number]) => allowed === null || (allowed.has(e.id) && e.monitored && !e.missing);
-
-    const byId = new Map(all.map((e) => [e.id, e]));
-    const show = new Set<string>(); // visibles + sus ancestros (para poder navegar)
-    for (const e of all.filter(visible)) {
-      for (let cur: (typeof all)[number] | undefined = e; cur && !show.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) show.add(cur.id);
-    }
-
-    const maint = activeMaintenance();
-    const hostOf = (u?: string) => { try { return u ? new URL(u).hostname : ''; } catch { return ''; } };
-    const nodeCount = new Map<string, number>();
-    for (const e of all) if (e.kind === 'node') nodeCount.set(e.serverId, (nodeCount.get(e.serverId) ?? 0) + 1);
-    /** Añade a la ficha la IP (y el estado del agente en las VM). Solo lectura: son datos ya recogidos de Proxmox. */
-    const withNet = (e: (typeof all)[number]) => {
-      if (e.kind === 'vm' || e.kind === 'lxc') {
-        const n = getGuestNet(e.id);
-        return n ? { ...(e.info ?? {}), ip: n.ip, ips: n.ips, agent: e.kind === 'vm' ? n.agent : undefined } : e.info;
-      }
-      if (e.kind === 'node' && nodeCount.get(e.serverId) === 1) {
-        const host = hostOf(conn.get(e.serverId)?.baseUrl);
-        return host ? { ...(e.info ?? {}), ip: host } : e.info;
-      }
-      return e.info;
-    };
-    const nodes = new Map<string, TreeNode>();
-    for (const e of all.filter((x) => show.has(x.id))) {
-      const ok = visible(e);
-      const s = e.kind === 'server' ? conn.get(e.serverId) : undefined;
-      nodes.set(e.id, {
-        id: e.id, serverId: e.serverId, kind: e.kind, name: e.alias ?? e.name, originalName: e.name, alias: e.alias, origin: e.kind === 'server' ? (conn.get(e.serverId)?.kind === 'mail' ? 'mail' : conn.get(e.serverId)?.source ?? 'auto') : 'auto', status: e.status, monitored: e.monitored, isNew: e.isNew, missing: e.missing,
-        maintenanceUntil: ok ? maint[e.id] : undefined, accessible: ok, info: ok ? withNet(e) : undefined,
-        backup: ok && bk.has(e.id) ? (({ state, lastOkAt, lastOkSize, lastOkStorage, lastAttemptAt, lastAttemptOk, message, checkedAt, maxHoursOverride }) =>
-          ({ state, lastOkAt, lastOkSize, lastOkStorage, lastAttemptAt, lastAttemptOk, message, checkedAt, maxHours: maxHoursOverride ?? conn.get(e.serverId)?.backupMaxHours, ownLimit: maxHoursOverride != null }))(bk.get(e.id)!) : undefined,
-        server: s && ok ? { source: s.source, status: s.status, lastSeenAt: s.lastSeenAt, lastError: s.lastError, pveVersion: s.pveVersion } : undefined,
-        children: [],
-      });
-    }
-    const roots: TreeNode[] = [];
-    for (const e of all.filter((x) => show.has(x.id))) {
-      const n = nodes.get(e.id)!;
-      const parent = e.parentId ? nodes.get(e.parentId) : undefined;
-      (parent ? parent.children : roots).push(n);
-    }
-    return { tree: roots };
-  });
+  app.get('/tree', { preHandler: requireAuth }, async (req) => ({ tree: buildTree(req.user!) }));
 
   const patchBody = z.object({ monitored: z.boolean() });
   const elBody = z.object({

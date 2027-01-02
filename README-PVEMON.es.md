@@ -107,8 +107,13 @@ SMTP/IMAP, Telegram, servicios push, webhooks y NFS; entra por el puerto 3000.
 
 Proxy Host: `http`, IP del LXC, puerto `3000`, Websockets y Block Common Exploits activados; SSL con
 Let's Encrypt, Force SSL y HTTP/2. **Cierra el puerto 3000 al resto de la red** (solo NPM debe llegar a él):
-PVEMon confía en `X-Forwarded-*`. Con HTTPS la cookie de sesión se marca `Secure` y se activa HSTS.
+PVEMon solo confía en `X-Forwarded-*` de proxys en redes privadas (`TRUST_PROXY` para cambiarlo). Con HTTPS la cookie de sesión se marca `Secure` y se activa HSTS.
 El push y la instalación como app exigen HTTPS.
+
+### Kiosko sin contraseña
+
+En **Kioscos → Enlace desatendido** se crea un enlace de solo lectura para una pantalla fija. Solo funciona desde la red
+local o la VPN y se puede anular.
 
 ## Alta de un servidor Proxmox
 

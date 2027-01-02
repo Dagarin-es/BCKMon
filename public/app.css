@@ -343,6 +343,8 @@ main>section.srv.sv{margin:0 0 18px}
 @media(max-width:430px){header{gap:6px;padding:9px 10px}header .pill{font-size:11px;padding:6px 8px}.menubtn>span:last-child{display:none}.menubtn{padding:4px}}
 header .menuwrap,.menuwrap .menubtn{flex:none;min-width:max-content}
 /* ───── Modo kiosko ───── */
+/* Enlace desatendido: la pantalla no navega a ningún sitio */
+.kv.klink .kband{pointer-events:none}
 body.kiosk{overflow:hidden;background:var(--bg)}
 .kv{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:5}
 .kband{flex:none}

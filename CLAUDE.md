@@ -96,6 +96,11 @@ Ver la habilidad `pvemon-release`. Resumen: versión en `package.json` y `tools/
 - `/api/widget`: `disk`, `temp` (solo si es reciente), `guests.stopped`, `docker` (solo monitorizados).
 - Procesos de prueba: arrancar el servidor con `exec node --import tsx src/server.ts`; matar `npx tsx` deja el hijo en el puerto.
 
+## Kiosko desatendido (3.8.0)
+- `/#/k/pvk_…`: sin sesión ni cookie. Única ruta pública `POST /api/kiosk-link/view` (`src/routes/kioskLinks.ts`), solo IP privada (`src/auth/network.ts`). Enlaces en el ajuste `kiosk.links` (solo hash), `src/api/kioskLinks.ts`.
+- Lo que sale lo recorta `publicTree()`: sin IPs, errores ni versiones. **Cualquier campo nuevo que use un kiosko hay que añadirlo ahí.**
+- `trustProxy` solo redes privadas; `TRUST_PROXY` lo cambia.
+
 ## ↻ del widget (3.7.1 / Atalaya 1.1.1)
 - `RefreshActivity` es invisible mientras consulta (alpha 0, no tocable ni enfocable); el círculo lo pinta `Widgets.render(busy = true)`. Solo se hace visible si falla, con la tarjeta sin fondo oscuro.
 

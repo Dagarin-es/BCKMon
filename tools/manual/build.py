@@ -11,8 +11,8 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', 'public', 'manuals')
-VER = '3.7.1'
-DATE = {'es': '27 de diciembre de 2026', 'en': '27 December 2026'}
+VER = '3.8.0'
+DATE = {'es': '2 de enero de 2027', 'en': '2 January 2027'}
 CONTACT = 'centinela@dagalab.es'
 
 
@@ -248,6 +248,15 @@ def kiosk_custom(d):
         'If something fails, the kiosk header turns red and lists the problems; the element titles are large so they can be read from a distance.')
     if not d.bck:
         d.img('008', 'Pantalla de Kioscos', 'Kiosks screen', old=True)
+    d.h2('Pantallas sin usuario ni contraseña', 'Screens without username or password')
+    d.p('Si entras con tu usuario, la sesión dura 14 días y después la pantalla vuelve a pedir la contraseña. Para una pantalla fija usa un **enlace desatendido**: en **Kioscos**, pulsa **Enlace desatendido** en el panel o kiosko, luego **Crear enlace** y abre esa dirección (o su QR) en la pantalla. Ponla como página de inicio. El enlace solo se muestra una vez.',
+        'If you sign in with your user, the session lasts 14 days and then the screen asks for the password again. For a fixed screen use an **unattended link**: in **Kiosks**, press **Unattended link** on the panel or kiosk, then **Create link**, and open that address (or its QR) on the screen. Set it as the start page. The link is shown only once.')
+    d.img('kiosko-enlace', 'Un enlace desatendido recién creado (datos de ejemplo)', 'A newly created unattended link (sample data)', narrow=True)
+    d.ul([('Es de **solo lectura** y no abre sesión: desde esa pantalla no se puede entrar al resto de la aplicación.', 'It is **read-only** and opens no session: the rest of the application cannot be reached from that screen.'),
+          ('Solo funciona desde la **red local o la VPN**. Usa en la pantalla la dirección local: si entra por tu dominio público y sale por internet, se rechaza.', 'It works only from the **local network or the VPN**. Use the local address on the screen: if it goes through your public domain and out to the internet, it is rejected.'),
+          ('Enseña lo que está en el kiosko y la banda de problemas, con lo que puede ver quien lo creó.', 'It shows what is on the kiosk and the problem banner, limited to what its creator can see.'),
+          ('**No caduca.** En **Enlaces desatendidos** ves cuándo y desde dónde se usó por última vez, y lo puedes **Anular**.', 'It **does not expire**. Under **Unattended links** you see when and from where it was last used, and you can **Revoke** it.'),
+          ('Si tu proxy inverso no está en una red privada, indícalo en la variable `TRUST_PROXY`.', 'If your reverse proxy is not on a private network, set it in the `TRUST_PROXY` variable.')])
     d.h1('Personalizar tu cuenta', 'Customising your account')
     d.p('**Personalizar** reúne lo tuyo: tu foto (se recorta en círculo), tu nombre, el idioma, el cambio de contraseña (pide la actual y la nueva, mínimo 12 caracteres), la verificación en dos pasos (2FA, con una app de autenticación y un código QR) y **Mis avisos**, donde eliges qué canales usar.',
         '**Customise** gathers your own settings: your photo (cropped to a circle), your name, the language, the password change (asks for the current and the new one, minimum 12 characters), two-step verification (2FA, with an authenticator app and a QR code) and **My notices**, where you choose which channels to use.')
@@ -551,7 +560,8 @@ def whats_new(d):
     d.h1('Novedades recientes', 'Recent changes')
     d.p('El historial completo está en el botón **ChangeLog** del menú.', 'The full history is under the **ChangeLog** button in the menu.')
     d.table([('Versión', 'Version'), ('Novedad', 'Change')],
-            [(('3.7.1', '3.7.1'), ('El botón **↻** del widget ya no abre ninguna ventana: gira un círculo en el propio widget (Atalaya 1.1.1).', 'The widget **↻** button no longer opens a window: a circle spins on the widget itself (Atalaya 1.1.1).')),
+            [(('3.8', '3.8'), ('**Enlace desatendido** para los kioscos: la pantalla no pide usuario ni contraseña (solo lectura, solo red local o VPN).', '**Unattended link** for kiosks: the screen asks for no username or password (read-only, local network or VPN only).')),
+             (('3.7.1', '3.7.1'), ('El botón **↻** del widget ya no abre ninguna ventana: gira un círculo en el propio widget (Atalaya 1.1.1).', 'The widget **↻** button no longer opens a window: a circle spins on the widget itself (Atalaya 1.1.1).')),
              (('3.7', '3.7'), ('**Widget de Atalaya** con letra a elegir, modo claro y oscuro, disco, temperatura y contenedores (Atalaya 1.1.0).', '**Atalaya widget** with selectable text size, light and dark mode, disk, temperature and containers (Atalaya 1.1.0).')),
              (('3.6', '3.6'), ('**Widgets de Atalaya** para la pantalla de inicio (Atalaya 1.0.0); el menú de usuario se desplaza en móviles cortos; logotipo de DagaLab.', '**Atalaya home screen widgets** (Atalaya 1.0.0); the user menu scrolls on short phones; DagaLab logo.')),
              (('3.5', '3.5'), ('**Ficha «Seguridad · CrowdSec» en los kioscos**' + ('' if d.bck else ' (solo administradores; sin mostrar IP)') + '; capturas y manual con el icono nuevo.', '**«Security · CrowdSec» tile in kiosks**' + ('' if d.bck else ' (administrators only; no IP shown)') + '; screenshots and manual with the new icon.')),

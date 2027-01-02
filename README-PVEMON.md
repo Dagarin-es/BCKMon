@@ -108,7 +108,7 @@ push services, webhooks and NFS; inbound on port 3000.
 
 Proxy Host: `http`, the host IP, port `3000`, Websockets and Block Common Exploits on; SSL with Let's Encrypt,
 Force SSL and HTTP/2. **Close port 3000 to the rest of the network** (only NPM should reach it): PVEMon trusts
-`X-Forwarded-*`. With HTTPS the session cookie is marked `Secure` and HSTS is enabled. Push and installing as an
+`X-Forwarded-*` from proxies on private networks only (`TRUST_PROXY` to change it). For a fixed screen, **Kiosks → Unattended link** creates a read-only link that asks for no password (local network or VPN only). With HTTPS the session cookie is marked `Secure` and HSTS is enabled. Push and installing as an
 app require HTTPS.
 
 ## Adding a Proxmox server
